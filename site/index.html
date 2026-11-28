@@ -108,8 +108,9 @@
   // the one invite link everyone uses. CLIENT_ID is the stash app's Application ID (public, not a secret).
   const CLIENT_ID = "1573957778253545604";
   // view channels, send messages, add reactions, read history, mention everyone,
+  // manage messages (hides the link preview under stash's card),
   // create public threads, send messages in threads
-  const PERMISSIONS = "309237845056";
+  const PERMISSIONS = "309237853248";
   const invite = `https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}`
     + `&scope=bot+applications.commands&permissions=${PERMISSIONS}`;
   document.querySelectorAll("a.invite").forEach((a) => { a.href = invite; });

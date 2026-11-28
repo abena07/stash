@@ -15,7 +15,7 @@ you'll need:
    - turn on **message content intent**, then save. without it, stash can't see the links people post.
 3. **installation** tab, under **guild install**:
    - scopes: `bot`, `applications.commands`
-   - permissions: view channels, send messages, add reactions, read message history, create public threads, send messages in threads, mention everyone (only needed for shared mode)
+   - permissions: view channels, send messages, add reactions, read message history, manage messages (hides the link preview under stash's card), create public threads, send messages in threads, mention everyone (only needed for shared mode)
 4. copy the install link and open it to add the bot to your server.
 5. optional, if other people will add your copy: under **general information**, fill in a privacy policy and terms of service url.
 
