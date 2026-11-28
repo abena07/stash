@@ -9,12 +9,13 @@ from .. import keys, modes, providers
 
 log = logging.getLogger(__name__)
 
-# what the bot needs in the read-later channel: save links, react, open notes threads, post picks
+# what the bot needs in the read-later channel: save links, react, hide link previews, open notes threads, post picks
 NEEDED = {
     "view_channel": "view channel",
     "send_messages": "send messages",
     "add_reactions": "add reactions",
     "read_message_history": "read message history",
+    "manage_messages": "manage messages",
     "create_public_threads": "create public threads",
     "send_messages_in_threads": "send messages in threads",
 }
