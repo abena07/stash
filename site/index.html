@@ -41,7 +41,7 @@
       <h2><span class="mark sky">here's how it works</span></h2>
       <ol class="rows">
         <li>send stash a link.<span>post it in #read-later. stash saves it with 🔖. if it's already there, you'll get 🔁.</span></li>
-        <li>keep your thoughts nearby.<span>every link gets its own thread, named after the page and showing its reading time. anything you write there stays as a note.</span></li>
+        <li>keep your thoughts nearby.<span>start a thread on any saved link and whatever you write there stays as a note. no threads unless you want one.</span></li>
         <li>get a little reminder.<span>every wednesday and sunday, stash picks two links from your queue, leaning towards older and shorter reads. change the days with /schedule.</span></li>
         <li>keep track as you go.<span>react with ✅ when you've read something or 👍🏿 when you love it. links sent three times without a read are archived.</span></li>
       </ol>
@@ -107,10 +107,8 @@
 <script>
   // the one invite link everyone uses. CLIENT_ID is the stash app's Application ID (public, not a secret).
   const CLIENT_ID = "1573957778253545604";
-  // view channels, send messages, add reactions, read history, mention everyone,
-  // manage messages (hides the link preview under stash's card),
-  // create public threads, send messages in threads
-  const PERMISSIONS = "309237853248";
+  // view channels, send messages, add reactions, read history, mention everyone
+  const PERMISSIONS = "199744";
   const invite = `https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}`
     + `&scope=bot+applications.commands&permissions=${PERMISSIONS}`;
   document.querySelectorAll("a.invite").forEach((a) => { a.href = invite; });

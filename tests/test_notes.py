@@ -1,27 +1,6 @@
 from stash import notes
-from stash.cogs.links import THREAD_NAME_LIMIT, link_card, thread_name
 
 THREAD = 700
-
-
-def test_thread_name_uses_the_title_or_site_name():
-    assert thread_name("Inside .git", "https://jvns.ca/a") == "Inside .git"
-    assert thread_name(None, "https://www.example.com/a") == "example.com"
-
-
-def test_link_card_shows_the_title_reading_time_and_site():
-    assert link_card("What's the one thing…", "https://www.example.com/a", 1) == (
-        "🔖 **[What's the one thing…](<https://www.example.com/a>)**\n-# ⏱️ 1 min read · example.com"
-    )
-    assert link_card(None, "https://example.com/a", None) == (
-        "🔖 **[example.com](<https://example.com/a>)**"
-    )
-    assert "[a (b) c]" in link_card("a [b] c", "https://example.com", None)  # brackets would break the link
-
-
-def test_long_thread_names_fit_discords_limit():
-    name = thread_name("x" * 300, "https://example.com")
-    assert len(name) == THREAD_NAME_LIMIT and name.endswith("…")
 
 
 async def seed(pool, links=1):

@@ -100,5 +100,5 @@ def test_missing_permissions_are_listed_plainly():
     assert missing_permissions(Channel(Perms()), None) == ""
     assert missing_permissions(Channel(Perms(add_reactions=True)), None) == "**add reactions**"
     assert missing_permissions(
-        Channel(Perms(create_public_threads=True, send_messages_in_threads=True, view_channel=True)), None
-    ) == "**view channel**, **create public threads** and **send messages in threads**"
+        Channel(Perms(send_messages=True, read_message_history=True, view_channel=True)), None
+    ) == "**view channel**, **send messages** and **read message history**"
