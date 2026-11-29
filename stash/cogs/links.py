@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from urllib.parse import urlsplit
 
 import aiohttp
 import asyncpg
@@ -15,31 +14,6 @@ log = logging.getLogger(__name__)
 SAVED = "🔖"
 ALREADY_QUEUED = "🔁"
 FETCH_CONCURRENCY = 4
-THREAD_ARCHIVE_MINUTES = 10080  # a week; posting in an archived thread reopens it
-THREAD_NAME_LIMIT = 100  # discord's maximum
-
-
-def thread_name(title: str | None, url: str) -> str:
-    name = metadata.display_title(title, url)
-    if len(name) > THREAD_NAME_LIMIT:
-        name = name[: THREAD_NAME_LIMIT - 1].rstrip() + "…"
-    return name
-
-
-def link_card(title: str | None, url: str, reading_minutes: int | None) -> str:
-    """the reply the notes thread hangs off: the page's title as a link, then reading time and site.
-    the link is wrapped in <> so discord doesn't add a second preview under the person's own."""
-    name = metadata.display_title(title, url).replace("[", "(").replace("]", ")")
-    details = []
-    if reading_minutes:
-        details.append(f"⏱️ {reading_minutes} min read")
-    site = (urlsplit(url).hostname or "").removeprefix("www.")
-    if site and title:  # without a title the site is already the name
-        details.append(site)
-    lines = [f"🔖 **[{name}](<{url}>)**"]
-    if details:
-        lines.append("-# " + " · ".join(details))
-    return "\n".join(lines)
 
 
 async def save_links(
@@ -177,9 +151,9 @@ class Links(commands.Cog):
                 await _ask_readd(message, dupe)
 
     async def _after_save(self, message: discord.Message, new: list[tuple[int, str]]) -> None:
-        """background work once links are saved: fetch metadata, then open the notes thread."""
+        """background work once links are saved: fetch metadata, then tag.
+        stash doesn't open notes threads: people start one on their post when they want notes (#5)."""
         await asyncio.gather(*(self._fill_metadata(link_id, url) for link_id, url in new))
-        await self._open_thread(message, new)
         await self._tag(message.guild.id, message.author.id, [link_id for link_id, _ in new])
 
     async def _tag(self, guild_id: int, user_id: int, link_ids: list[int]) -> None:
@@ -229,45 +203,6 @@ class Links(commands.Cog):
         except Exception:
             log.exception("metadata fetch for link %s failed", link_id)
             return None
-
-    async def _open_thread(self, message: discord.Message, new: list[tuple[int, str]]) -> None:
-        """one notes thread per post, named after its first link (#5).
-
-        the thread hangs off a quiet reply from stash, a small card for the link, not the
-        person's own message: discord adds a message's author to any thread started on it,
-        which would put every saved link in their sidebar. this way they only join if they
-        write a note, and the card keeps the link visible right above the thread.
-        """
-        first_id, first_url = new[0]
-        link = await self.bot.pool.fetchrow(
-            "SELECT title, reading_minutes FROM links WHERE id = $1", first_id
-        )
-        title = link["title"] if link else None
-        minutes = link["reading_minutes"] if link else None
-        try:
-            reply = await message.reply(
-                link_card(title, first_url, minutes), mention_author=False, silent=True
-            )
-            thread = await reply.create_thread(
-                name=thread_name(title, first_url), auto_archive_duration=THREAD_ARCHIVE_MINUTES
-            )
-        except discord.HTTPException as e:
-            log.warning("guild %s: couldn't open a notes thread: %s", message.guild.id, e)
-            return
-        await _hide_preview(message)
-        await self.bot.pool.execute(
-            "UPDATE links SET thread_id = $1 WHERE id = ANY($2::bigint[])",
-            thread.id, [link_id for link_id, _ in new],
-        )
-
-
-async def _hide_preview(message: discord.Message) -> None:
-    """the card shows the link now, so drop discord's big preview from the person's post.
-    needs manage messages; without it the preview just stays."""
-    try:
-        await message.edit(suppress=True)
-    except discord.HTTPException as e:
-        log.info("guild %s: couldn't hide a link preview: %s", message.guild.id, e)
 
 
 async def _react(message: discord.Message, emoji: str) -> None:

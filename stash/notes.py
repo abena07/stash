@@ -1,7 +1,8 @@
 """notes (#5): messages in a thread started on a saved post are kept as notes on the link.
 
-stash opens the thread on its own reply so it stays out of people's sidebars.
-a thread someone starts on the post itself also works: it shares the post's message id.
+stash doesn't open threads itself, so they don't fill people's sidebars. someone who wants
+notes starts a thread on their post; it shares the post's message id, which maps it to the links.
+threads stash opened before this still work through links.thread_id.
 
 a post with several links gets one thread (discord allows one per message),
 so its notes attach to the first of those links.

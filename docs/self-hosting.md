@@ -15,7 +15,7 @@ you'll need:
    - turn on **message content intent**, then save. without it, stash can't see the links people post.
 3. **installation** tab, under **guild install**:
    - scopes: `bot`, `applications.commands`
-   - permissions: view channels, send messages, add reactions, read message history, manage messages (hides the link preview under stash's card), create public threads, send messages in threads, mention everyone (only needed for shared mode)
+   - permissions: view channels, send messages, add reactions, read message history, mention everyone (only needed for shared mode)
 4. copy the install link and open it to add the bot to your server.
 5. optional, if other people will add your copy: under **general information**, fill in a privacy policy and terms of service url.
 
@@ -56,7 +56,7 @@ stash is tested with postgres 16. it doesn't need a public address unless you us
 
 1. make a text channel called `#read-later`, or run `/setup channel:#any-channel` to use another one.
 2. make sure the bot has the permissions from step 1 in that channel.
-3. post a link. stash reacts 🔖 and opens a notes thread.
+3. post a link. stash reacts 🔖. start a thread on it when you want notes.
 
 | command | what it does |
 |---|---|
@@ -108,6 +108,6 @@ cd obsidian && npm install && npm test
 
 - **no reaction when posting a link:** check the message content intent is on, and that the bot can view, send and react in the channel. `/setup` shows which channel it's watching.
 - **slash commands missing:** global commands take up to an hour the first time. in development, set `DEV_GUILD_ID`.
-- **no notes thread:** the bot needs create public threads and send messages in threads.
+- **notes not saved:** start the thread on the post with the link, and make sure the bot can view the channel and read message history.
 - **@everyone doesn't notify in shared mode:** the bot needs mention @everyone, @here, and all roles.
 - **drops aren't arriving:** `/schedule` shows when they're due. a drop only includes links saved before its time. failed drops alert the server owner after 3 retries.
