@@ -39,6 +39,9 @@ ARCHIVE_NOTE_LIMIT = 5  # titles listed in the archive note before "and N more"
 # each tag a link shares with your loved links adds this much to its weight (up to 2 tags: ×3)
 LOVED_TAG_BOOST = 1.0
 MAX_BOOSTED_TAGS = 2
+# a sent link's weight starts near zero and climbs back: half way after this many days, then
+# three quarters after twice that. how long ago matters more than how often (duolingo, kdd 2020)
+RESEND_HALF_LIFE_DAYS = 7
 DAY_NAMES = {1: "monday", 2: "tuesday", 3: "wednesday", 4: "thursday",
              5: "friday", 6: "saturday", 7: "sunday"}
 
@@ -57,6 +60,7 @@ class Candidate:
     created_at: datetime
     tags: tuple[str, ...] = ()
     saver: int | None = None  # who saved it; shown on picks in shared servers
+    last_sent_at: datetime | None = None  # when it last went out in a drop
 
 
 def latest_slot(now: datetime, days: list[int], hour: int, tz_name: str) -> datetime | None:
@@ -85,24 +89,43 @@ def due_slot(now: datetime, days: list[int], hour: int, tz_name: str) -> datetim
 
 
 def weight(link: Candidate, now: datetime, loved_tags: frozenset[str] = frozenset()) -> float:
-    """rule-based pick weight: older and shorter links first, already-sent ones less often,
+    """rule-based pick weight: older and shorter links first, recently sent ones much less often,
     and links sharing tags with ones you've loved more often."""
     age_days = max((now - link.created_at).total_seconds() / 86400, 0)
     age = math.sqrt(1 + age_days)
     length = 1 if link.reading_minutes is None else 1 / (1 + link.reading_minutes / 10)
     shared = len(loved_tags.intersection(link.tags))
     affinity = 1 + LOVED_TAG_BOOST * min(shared, MAX_BOOSTED_TAGS)
-    return age * length * affinity / (1 + link.times_sent)
+    return age * length * affinity * recovery(link, now)
+
+
+def recovery(link: Candidate, now: datetime) -> float:
+    """0 right after a link is sent, back towards 1 the longer it's been away."""
+    if link.last_sent_at is None:
+        return 1.0
+    days = max((now - link.last_sent_at).total_seconds() / 86400, 0)
+    return 1 - 0.5 ** (days / RESEND_HALF_LIFE_DAYS)
 
 
 def pick(links: list[Candidate], now: datetime, k: int = PICKS_PER_DROP,
          rng: random.Random | None = None, loved_tags: frozenset[str] = frozenset()) -> list[Candidate]:
-    """k links, weighted at random without repeats."""
+    """k links, weighted at random without repeats. links never sent before go first; already
+    sent ones only fill the slots left over."""
     rng = rng or random.Random()
+    unsent = [link for link in links if link.times_sent == 0]
+    resent = [link for link in links if link.times_sent > 0]
+    chosen = _draw(unsent, k, now, rng, loved_tags)
+    return chosen + _draw(resent, k - len(chosen), now, rng, loved_tags)
+
+
+def _draw(links: list[Candidate], k: int, now: datetime, rng: random.Random,
+          loved_tags: frozenset[str]) -> list[Candidate]:
     pool = list(links)
     chosen = []
     while pool and len(chosen) < k:
         weights = [weight(link, now, loved_tags) for link in pool]
+        if sum(weights) <= 0:  # everything left was sent this very moment
+            break
         i = rng.choices(range(len(pool)), weights=weights)[0]
         chosen.append(pool.pop(i))
     return chosen
@@ -243,7 +266,10 @@ async def _send_drop(pool, channel: Channel, drop_id: int, guild_id: int, user_i
               if link.created_at <= slot]
     # sent ARCHIVE_AFTER_SENDS times and still not read: archive instead of sending again (#12)
     stale = [link for link in unread if link.times_sent >= ARCHIVE_AFTER_SENDS]
-    fresh = [link for link in unread if link.times_sent < ARCHIVE_AFTER_SENDS]
+    # and never the same link two drops in a row: a small pile gets a shorter drop, not a repeat
+    just_sent = await last_drop_links(pool, guild_id, user_id)
+    fresh = [link for link in unread
+             if link.times_sent < ARCHIVE_AFTER_SENDS and link.id not in just_sent]
     # loved tags steer personal picks only; shared piles rely on age, length and archiving
     loved = frozenset() if group else await loved_tags(pool, guild_id, user_id)
     picks = pick(fresh, now, rng=rng, loved_tags=loved)
@@ -265,6 +291,17 @@ async def send_on_demand(pool, channel: Channel, guild_id: int, user_id: int, pi
     return await post_picks(pool, channel, drop_id, guild_id, picks, header, credit=credit)
 
 
+async def last_drop_links(pool, guild_id: int, user_id: int) -> set[int]:
+    """links in the last drop this person (or a shared server's group) got."""
+    rows = await pool.fetch(
+        """SELECT link_id FROM drop_items WHERE link_id IS NOT NULL AND drop_id = (
+               SELECT id FROM drops WHERE guild_id = $1 AND user_id = $2 AND sent_at IS NOT NULL
+               ORDER BY sent_at DESC, id DESC LIMIT 1)""",
+        guild_id, user_id,
+    )
+    return {r["link_id"] for r in rows}
+
+
 async def loved_tags(pool, guild_id: int, user_id: int) -> frozenset[str]:
     """tags on links this person has marked 👍🏿, read or not."""
     rows = await pool.fetch(
@@ -277,7 +314,10 @@ async def loved_tags(pool, guild_id: int, user_id: int) -> frozenset[str]:
 async def unread_links(pool, guild_id: int, user_id: int | None) -> list[Candidate]:
     """one person's unread links, or (user_id None) the whole server's pile."""
     rows = await pool.fetch(
-        """SELECT id, url, title, reading_minutes, times_sent, created_at, tags, user_id AS saver FROM links
+        """SELECT id, url, title, reading_minutes, times_sent, created_at, tags, user_id AS saver,
+                  (SELECT max(d.sent_at) FROM drop_items i JOIN drops d ON d.id = i.drop_id
+                    WHERE i.link_id = links.id) AS last_sent_at
+             FROM links
            WHERE guild_id = $1 AND ($2::bigint IS NULL OR user_id = $2) AND status = 'unread'""",
         guild_id, user_id,
     )

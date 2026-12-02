@@ -522,3 +522,59 @@ def test_catch_up_only_sends_links_saved_before_drop_time(database):
 
     assert loop.run_until_complete(go()) == 1
     assert any("older" in m for m in channel.sent) and not any("fresh" in m for m in channel.sent)
+
+
+
+# ---- spacing out repeats ----
+
+def sent_link(id, days_ago, sent=1, minutes=None, age_days=30):
+    now = at("2026-11-18 09:00")
+    return Candidate(id, f"https://example.com/{id}", None, minutes, sent, now - timedelta(days=age_days),
+                     last_sent_at=now - timedelta(days=days_ago))
+
+
+def test_a_sent_link_climbs_back_the_longer_it_is_away():
+    now = at("2026-11-18 09:00")
+    never = drops.weight(link(1, age_days=30), now)
+    assert drops.weight(sent_link(2, days_ago=0), now) == 0
+    assert drops.weight(sent_link(3, days_ago=7), now) == pytest.approx(never / 2)
+    assert drops.weight(sent_link(4, days_ago=14), now) == pytest.approx(never * 3 / 4)
+
+
+def test_never_sent_links_go_first():
+    # the unsent link is new and long, the sent one old and short: the unsent one still wins
+    unsent = link(1, minutes=60, age_days=0)
+    old = sent_link(2, days_ago=60, minutes=2, age_days=300)
+    for seed in range(50):
+        assert [c.id for c in pick([unsent, old], at("2026-11-18 09:00"), k=1, rng=random.Random(seed))] == [1]
+
+
+def test_sent_links_fill_the_slots_left_over():
+    chosen = pick([link(1), sent_link(2, days_ago=10)], at("2026-11-18 09:00"))
+    assert [c.id for c in chosen] == [1, 2]
+
+
+def test_a_small_pile_never_repeats_the_last_drop(database):
+    loop, pool = database
+    channel = FakeChannel()
+
+    async def go():
+        await seed(pool, links=3)
+
+        async def get_channel(guild_id):
+            return channel
+
+        await drops.run_due_drops(pool, at("2026-11-18 09:01"), get_channel)  # wednesday
+        await drops.run_due_drops(pool, at("2026-11-22 09:01"), get_channel)  # sunday
+        rows = await pool.fetch(
+            """SELECT d.scheduled_for, l.title FROM drop_items i
+               JOIN drops d ON d.id = i.drop_id JOIN links l ON l.id = i.link_id""")
+        last = {l.title: l.last_sent_at for l in await drops.unread_links(pool, 1, 10)}
+        return rows, last
+
+    rows, last = loop.run_until_complete(go())
+    wednesday = {r["title"] for r in rows if r["scheduled_for"] == at("2026-11-18 09:00")}
+    sunday = {r["title"] for r in rows if r["scheduled_for"] == at("2026-11-22 09:00")}
+    assert len(wednesday) == 2 and sunday == {"post 0", "post 1", "post 2"} - wednesday  # one link, no repeat
+    assert len(channel.sent) == 2
+    assert all(last[t] is not None for t in wednesday | sunday)
