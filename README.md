@@ -10,7 +10,7 @@ a small discord bot that saves the links you post and brings two back every wedn
 
 - **saves links** posted in `#read-later` (or any channel you pick with `/setup channel`): 🔖 when saved, 🔁 if it's already in your queue.
 - **keeps notes:** start a thread on a saved post when you have something to say. anything written there is kept as a note. stash doesn't open threads itself, so your sidebar stays clean.
-- **drops picks** on your schedule (default wednesday and sunday, 09:00 utc), favouring older and shorter reads.
+- **drops picks** on your schedule (default wednesday and sunday, 09:00 utc), favouring older and shorter reads. new links go first, and a link never comes back in the very next drop.
 - **✅ marks read, 👍 marks loved.** links sent three times without being read are archived.
 - **personal or shared:** your own queue, or one pile for a group server. when stash joins a server it posts a hello asking which ("just me" or "our group"); change it later with `/setup mode`.
 - **optional ai tags** with your own key (`/setkey`: claude, openai, gemini, deepseek or openrouter), stored encrypted.
