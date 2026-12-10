@@ -61,6 +61,8 @@ class Candidate:
     tags: tuple[str, ...] = ()
     saver: int | None = None  # who saved it; shown on picks in shared servers
     last_sent_at: datetime | None = None  # when it last went out in a drop
+    source_message_id: int | None = None  # the post it was saved from, where a thread keeps notes
+    source_channel_id: int | None = None
 
 
 def latest_slot(now: datetime, days: list[int], hour: int, tz_name: str) -> datetime | None:
@@ -131,9 +133,10 @@ def _draw(links: list[Candidate], k: int, now: datetime, rng: random.Random,
     return chosen
 
 
-def format_pick(n: int, link: Candidate, credit: bool = False) -> str:
-    """bold title, then a small grey line (discord's -# subtext) with reading time, tags and
-    who saved it, then the link."""
+def format_pick(n: int, link: Candidate, credit: bool = False,
+                guild_id: int | None = None, channel_id: int | None = None) -> str:
+    """bold title, then a small grey line (discord's -# subtext) with reading time, tags,
+    who saved it and a link back to the original post for notes, then the link."""
     title = display_title(link.title, link.url)
     details = []
     if link.reading_minutes:
@@ -142,11 +145,24 @@ def format_pick(n: int, link: Candidate, credit: bool = False) -> str:
         details.append(" ".join(hashtag(t) for t in link.tags))
     if credit and link.saver:
         details.append(f"saved by <@{link.saver}>")
+    original = original_post_url(link, guild_id, channel_id)
+    if original:
+        details.append(f"[📝 notes]({original})")
     lines = [f"**{n}. {title}**"]
     if details:
         lines.append("-# " + " · ".join(details))
     lines.append(clean(link.url))  # links saved before urls were cleaned on save
     return "\n".join(lines)
+
+
+def original_post_url(link: Candidate, guild_id: int | None, channel_id: int | None) -> str | None:
+    """discord jump link to the post the link was saved from: a thread there keeps notes.
+    older links didn't record their channel, so they use the drop's (the read-later channel).
+    links saved without a post (the api, the obsidian plugin) have nothing to jump to."""
+    channel = link.source_channel_id or channel_id
+    if not (link.source_message_id and guild_id and channel):
+        return None
+    return f"https://discord.com/channels/{guild_id}/{channel}/{link.source_message_id}"
 
 
 def hashtag(tag: str) -> str:
@@ -315,6 +331,7 @@ async def unread_links(pool, guild_id: int, user_id: int | None) -> list[Candida
     """one person's unread links, or (user_id None) the whole server's pile."""
     rows = await pool.fetch(
         """SELECT id, url, title, reading_minutes, times_sent, created_at, tags, user_id AS saver,
+                  source_message_id, source_channel_id,
                   (SELECT max(d.sent_at) FROM drop_items i JOIN drops d ON d.id = i.drop_id
                     WHERE i.link_id = links.id) AS last_sent_at
              FROM links
@@ -336,7 +353,8 @@ async def post_picks(pool, channel: Channel, drop_id: int, guild_id: int, picks:
     if not picks:
         header = header.replace("a few links for", "a quick update for")  # only the archive note this time
 
-    parts = [header] + [format_pick(n, link, credit) for n, link in enumerate(picks, 1)]
+    channel_id = getattr(channel, "id", None)
+    parts = [header] + [format_pick(n, link, credit, guild_id, channel_id) for n, link in enumerate(picks, 1)]
     if archive:
         parts.append(archive_note(archive))
     view = buttons.build_view(

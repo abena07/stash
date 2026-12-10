@@ -41,11 +41,13 @@ async def save_links(
                     dupes.append(existing)
                     continue
             link_id = await conn.fetchval(
-                """INSERT INTO links (guild_id, user_id, url, url_normalized, source_message_id)
-                   VALUES ($1, $2, $3, $4, $5)
+                """INSERT INTO links (guild_id, user_id, url, url_normalized, source_message_id,
+                                     source_channel_id)
+                   VALUES ($1, $2, $3, $4, $5, $6)
                    ON CONFLICT (guild_id, user_id, url_normalized) DO NOTHING
                    RETURNING id""",
                 message.guild.id, message.author.id, url, key, message.id,
+                getattr(getattr(message, "channel", None), "id", None),
             )
             if link_id is not None:
                 new.append((link_id, url))
