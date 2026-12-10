@@ -2,6 +2,7 @@ import asyncio
 import itertools
 import random
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import discord
@@ -74,6 +75,18 @@ def test_pick_favours_old_short_unsent_links():
 def test_format_pick_falls_back_to_site_name():
     assert drops.format_pick(1, link(7, minutes=5)) == "**1. example.com**\n-# ⏱️ 5 min read\nhttps://example.com/7"
     assert drops.format_pick(1, link(7)) == "**1. example.com**\nhttps://example.com/7"  # no details, no grey line
+
+
+def test_format_pick_links_back_to_the_saved_post_for_notes():
+    saved = replace(link(7, minutes=5), source_message_id=55, source_channel_id=44)
+    assert drops.format_pick(1, saved, guild_id=1, channel_id=99) == (
+        "**1. example.com**\n-# ⏱️ 5 min read · [📝 notes](https://discord.com/channels/1/44/55)\nhttps://example.com/7"
+    )
+    # saved before the channel was recorded: the drop's channel (the read-later channel)
+    older = replace(link(7), source_message_id=55)
+    assert "[📝 notes](https://discord.com/channels/1/99/55)" in drops.format_pick(1, older, guild_id=1, channel_id=99)
+    # saved without a post (api, obsidian plugin): nothing to link back to
+    assert "notes" not in drops.format_pick(1, link(7, minutes=5), guild_id=1, channel_id=99)
 
 
 # ---- against a real postgres (skipped when none is running) ----
@@ -578,3 +591,24 @@ def test_a_small_pile_never_repeats_the_last_drop(database):
     assert len(wednesday) == 2 and sunday == {"post 0", "post 1", "post 2"} - wednesday  # one link, no repeat
     assert len(channel.sent) == 2
     assert all(last[t] is not None for t in wednesday | sunday)
+
+
+def test_a_drop_links_each_pick_back_to_its_saved_post(database):
+    loop, pool = database
+    channel = FakeChannel()
+    channel.id = 44
+
+    async def go():
+        await pool.execute("INSERT INTO guilds (guild_id) VALUES (1)")
+        await pool.execute(
+            """INSERT INTO links (guild_id, user_id, url, url_normalized, title, source_message_id, source_channel_id)
+               VALUES (1, 10, 'https://example.com/a', 'https://example.com/a', 'a', 55, 33)"""
+        )
+
+        async def get_channel(guild_id):
+            return channel
+
+        return await drops.run_due_drops(pool, at("2026-11-18 09:01"), get_channel)
+
+    assert loop.run_until_complete(go()) == 1
+    assert "[📝 notes](https://discord.com/channels/1/33/55)" in channel.sent[0]
