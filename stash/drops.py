@@ -147,7 +147,7 @@ def format_pick(n: int, link: Candidate, credit: bool = False,
         details.append(f"saved by <@{link.saver}>")
     original = original_post_url(link, guild_id, channel_id)
     if original:
-        details.append(f"[📝 notes]({original})")
+        details.append(f"📝 [notes]({original})")
     lines = [f"**{n}. {title}**"]
     if details:
         lines.append("-# " + " · ".join(details))
